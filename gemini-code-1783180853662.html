@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Applicazione di Acquisizione</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; padding: 20px; background-color: #f4f4f9; color: #333; }
+        #video { width: 100%; max-width: 400px; border: 2px solid #ccc; border-radius: 8px; background-color: #000; display: none; margin: 0 auto; }
+        .btn { padding: 15px 25px; font-size: 16px; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 15px; font-weight: bold; }
+        .btn-start { background-color: #007bff; }
+        .btn-snap { background-color: #28a745; display: none; }
+        #canvas { display: none; }
+        #status { margin-top: 20px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>Interfaccia di Acquisizione Immagini</h2>
+    <p id="info-text">Per procedere, è necessario attivare la fotocamera del dispositivo e scattare una foto.</p>
+    
+    <button id="start-cam" class="btn btn-start">1. Attiva Fotocamera</button>
+
+    <br>
+    <video id="video" autoplay playsinline></video>
+    <br>
+    
+    <button id="snap" class="btn btn-snap">2. Scatta e Invia al Cloud</button>
+    
+    <canvas id="canvas" width="640" height="480"></canvas>
+    <div id="status"></div>
+
+    <script>
+        // Il tuo URL di Google Apps Script configurato nel comando
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxB37t_DEQAIvRIV6ZqA7CcWBIisshAkK3T1LBZE6iIsZL_rXEi13VWoOwKDjJg__XuIA/exec";
+
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const btnStart = document.getElementById('start-cam');
+        const btnSnap = document.getElementById('snap');
+        const status = document.getElementById('status');
+        const infoText = document.getElementById('info-text');
+
+        let cameraAttiva = false;
+
+        // Gestione attivazione fotocamera
+        btnStart.addEventListener('click', () => {
+            status.style.color = "#333";
+            status.innerText = "Richiesta di accesso alla fotocamera...";
+            
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
+                .then(stream => {
+                    video.srcObject = stream;
+                    video.style.display = "block"; 
+                    btnSnap.style.display = "inline-block"; 
+                    btnStart.style.display = "none"; 
+                    infoText.innerText = "Inquadrati correttamente e premi il pulsante verde per salvare il file.";
+                    status.innerText = "";
+                    cameraAttiva = true;
+                })
+                .catch(err => {
+                    status.style.color = "red";
+                    status.innerText = "Impossibile accedere alla fotocamera. Verifica i permessi del browser.";
+                    console.error(err);
+                });
+        });
+
+        // Gestione scatto foto
+        btnSnap.addEventListener('click', () => {
+            if (!cameraAttiva) return;
+
+            status.style.color = "#333";
+            status.innerText = "Elaborazione e caricamento in corso...";
+            btnSnap.disabled = true;
+            
+            const context = canvas.getContext('2d');
+            context.drawImage(video, 0, 0, 640, 480);
+            
+            // Conversione del fotogramma in formato Base64
+            const dataURL = canvas.toDataURL('image/jpeg');
+            inviaAGoogleDrive(dataURL);
+        });
+
+        // Funzione di trasmissione dati a Google Drive
+        function inviaAGoogleDrive(base64Data) {
+            const urlInviata = GOOGLE_SCRIPT_URL + 
+                "?filename=" + encodeURIComponent("acquisizione_" + Date.now() + ".jpg") + 
+                "&fileData=" + encodeURIComponent(base64Data);
+
+            fetch(urlInviata, { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                if(data.status === "success") {
+                    status.style.color = "green";
+                    status.innerText = "File salvato correttamente nel Cloud di Google Drive!";
+                } else {
+                    throw new Error(data.message);
+                }
+            })
+            .catch(error => {
+                status.style.color = "red";
+                status.innerText = "Errore durante il trasferimento dei dati al server.";
+                console.error(error);
+                btnSnap.disabled = false;
+            });
+        }
+    </script>
+</body>
+</html>
